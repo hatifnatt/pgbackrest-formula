@@ -1,0 +1,60 @@
+pgbackrest:
+  install: false
+  version: 2.56*
+  use_upstream_repo: true
+  external_repo_sate: postgresql.repo
+  user: postgres
+  group: postgres
+  repo_dir: /var/lib/pgbackrest
+  repo_dir_mode: '0750'
+  spool_dir: /var/spool/pgbackrest
+  spool_dir_mode: '0750'
+  logs_dir: /var/log/pgbackrest
+  logs_dir_mode: '0755'
+  config_file: /etc/pgbackrest.conf
+  config_file_mode: '0640'
+  package:
+    prereq_pkgs: []
+    pkgs_extra:
+      - postgresql-client
+    pkgs:
+      - pgbackrest
+    hold: false
+    update_holds: true
+    install_recommends: true
+  append_domain: true
+  domain: ''
+  # dbhost or repohost, mandatory!
+  host_type: ''
+  lookup:
+    valid_backup_types:
+      - full
+      - diff
+      - incr
+  dbhost:
+    stanza:
+      global:
+        config:
+          compress: y
+          compress-level: 3
+          compress-level-network: 3
+          process-max: 5
+          start-fast: y
+          repo1-host-user: postgres
+          # Do not define repo1-path in a global section, define it for each stanza
+          # repo1-path: /var/lib/pgbackrest
+          repo1-retention-full: 1
+          repo1-retention-diff: 6
+  repohost:
+    stanza:
+      global:
+        config:
+          compress: y
+          compress-level: 3
+          compress-level-network: 3
+          process-max: 5
+          start-fast: y
+          # Do not define repo1-path in a global section, define it for each stanza
+          # repo1-path: /var/lib/pgbackrest
+          repo1-retention-full: 1
+          repo1-retention-diff: 6

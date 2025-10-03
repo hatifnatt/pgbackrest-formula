@@ -1,0 +1,18 @@
+{% from tplroot ~ "/map.jinja" import pgbackrest as pbr -%}
+{% set host_type = pbr.get('host_type', '') -%}
+{% for s_name, s_data in pbr.stanza | dictsort -%}
+  {%- set s_config = s_data.get('config', {}) -%}
+[{{ s_name }}]
+  {%- for s_option, s_option_value in s_config | dictsort %}
+    {%- if s_option == 'recovery-option' and s_option | length > 0 %}
+      {%- for r_option in s_option_value %}
+recovery-option={{ r_option }}
+      {%- endfor %}
+    {#- If repo1-host equal to empty string or localhost do not write it to config,
+        local directory will be used for repository #}
+    {%- elif not (s_option == 'repo1-host' and (s_option_value == '' or s_option_value == 'localhost')) %}
+{{ s_option }}={{ s_option_value }}
+    {%- endif %}
+  {%- endfor %}
+
+{% endfor %}

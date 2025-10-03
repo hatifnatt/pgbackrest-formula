@@ -1,0 +1,21 @@
+{% from tplroot ~ "/map.jinja" import pgbackrest as pbr -%}
+{% set host_type = pbr.get('host_type', '') -%}
+{% set append_domain = pbr.append_domain | to_bool -%}
+{% set domain = pbr.domain if 'domain' in pbr and pbr.domain else salt['grains.get']('domain') -%}
+{% for s_name, s_data in pbr.stanza | dictsort -%}
+  {%- set s_config = s_data.get('config', {}) %}
+  {%- set s_params = s_data.get('params', {}) %}
+  {%- set append_domain = s_params.append_domain | to_bool if 'append_domain' in s_params else append_domain %}
+  {%- set domain = s_params.domain if 'domain' in s_params and s_params.domain else domain %}
+[{{ s_name }}]
+  {%- for s_option, s_option_value in s_config | dictsort %}
+    {%- if s_option == 'pg-host' %}
+      {%- for host, path in s_option_value | dictsort %}
+pg{{ loop.index }}-host={{ host }}{% if append_domain %}.{{ domain }}{% endif %}
+pg{{ loop.index }}-path={{ path }}
+      {%- endfor %}
+    {%- else %}
+{{ s_option }}={{ s_option_value }}
+    {%- endif %}
+  {%- endfor %}
+{% endfor %}

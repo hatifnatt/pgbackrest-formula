@@ -1,0 +1,284 @@
+---
+# example pillar for users formula
+# pgbackrest require passwordless ssh access from db host to repository host and vice versa
+# https://pgbackrest.org/user-guide.html#repo-host/setup-ssh
+users:
+  postgres:
+    # It's better to create PostgreSQL user as system user
+    system: true
+    # On Debian postgres user home _must be_ /var/lib/postgresql and mode 755
+    home: /var/lib/postgresql
+    user_dir_mode: 755
+    ssh_key_type: ed25519
+    ssh_keys:
+      privkey: |
+        -----BEGIN OPENSSH PRIVATE KEY-----
+        b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+        ...
+        -----END OPENSSH PRIVATE KEY-----
+      pubkey: ssh-ed25519 AAAAC3... postgres
+    ssh_auth:
+        - ssh-ed25519 AAAAC3... postgres
+    # Create ssh config file, to avoid the necessity of manual confirmation of host keys
+    ssh_config:
+      # Few example to start with, you do not need to use all of them
+      dbhosts: # that's only id
+        # wildcard matching DB server names
+        hostname: "db-*.company.tld"
+        options:
+          - "StrictHostKeyChecking no"
+      repohost:
+        #
+        hostname: "backup.company.tld"
+        options:
+          - "StrictHostKeyChecking no"
+      repohost_ip:
+        hostname: "192.168.150.*"
+        options:
+          - "StrictHostKeyChecking no"
+    user_files:
+      enabled: false
+
+pgbackrest:
+  # Control via pillar will pgbackrest be installed or not
+  install: false
+  version: 2.56*
+  # Configure official PostgreSQL repository
+  use_upstream_repo: true
+  # Currently external repo state from postgresql formula will be used
+  # Repo configuration is not implemented in this formula
+  external_repo_sate: postgresql.repo
+  # User and group for files, directories, etc.
+  user: postgres
+  group: postgres
+  # Repository dir
+  repo_dir: /var/lib/pgbackrest
+  repo_dir_mode: '0750'
+  # Spool dir
+  spool_dir: /var/spool/pgbackrest
+  spool_dir_mode: '0750'
+  # Logs dir
+  logs_dir: /var/log/pgbackrest
+  logs_dir_mode: '0755'
+  # Configuration file
+  config_file: /etc/pgbackrest.conf
+  config_file_mode: '0640'
+  package:
+    # List of packages required for packages installation, i.e. python3-dnf-plugin-versionlock
+    # is required on RedHat family to hold packages
+    # NOTE: those packages won't be removed with pgbackrest.package.clean state
+    prereq_pkgs: []
+    # List of some extra packages to install
+    # NOTE: those packages won't be removed with pgbackrest.package.clean state
+    # Thats why `postgresql-client` by default is in extra packages we won't
+    # it to be remed on the database host when running pgbackrest.package.clean
+    pkgs_extra:
+      - postgresql-client
+    # variants
+    #
+    #pkgs:
+    #  - pgbackrest
+    #
+    #pkgs:
+    #  - pgbackrest
+    #  - postgresql-client
+    #
+    # you can specify version for additional package individually
+    # for pgbackrest set version via `pgbackrest.version` pillar otherwise apt pinning wont work properly
+    #pkgs:
+    #  - pgbackrest
+    #  - postgresql-client:17*
+    #
+    pkgs:
+      - pgbackrest
+    hold: false
+    update_holds: true
+    install_recommends: true
+  # Append domain when working with node names
+  append_domain: true
+  # If domain defined and not empty - use it 'as is',
+  # if not defined or empty formula will try to get domain with salt['grains.get']('domain')
+  domain: ''
+  # Set host type - dbhost or repohost, mandatory!
+  host_type: ''
+  # System repository configuration, not in use for now
+  # repo: {}
+  lookup:
+    # Cron job backyp types will be validated against this list
+    valid_backup_types:
+      - full
+      - diff
+      - incr
+  # Configuration for a database host
+  dbhost:
+    stanza:
+      global:
+        config:
+          compress: y
+          compress-level: 3
+          compress-level-network: 3
+          process-max: 5
+          start-fast: y
+          # https://pgbackrest.org/configuration.html#section-repository/option-repo-host-user
+          # https://pgbackrest.org/user-guide.html#repo-host/setup-ssh
+          # You can use dedicated pgbackrest user on repository host but it makes very little sense
+          # Dedicated user will not protect your backups from being deleted becuse that dedicated user
+          # must have write permissions on the repository files and folder
+          # Dedicated user will only protect your PostgreSQL DB files if you have PostgreSQL running
+          # on your repository host
+          repo1-host-user: postgres
+          # Do not define repo1-path in a global section, define it for each stanza
+          # repo1-path: /var/lib/pgbackrest
+          repo1-retention-full: 1
+          repo1-retention-diff: 6
+      global:archive-push:
+        config:
+          process-max: 4
+      example_stanza:
+        params:
+          check_after_create: true
+        config:
+          pg1-path: /var/lib/postgresql/17/data
+          repo1-host: backup.example.tld
+          spool-path: /var/spool/pgbackrest
+          archive-async: 'y'
+    # It's possible to override stanza configuration for individual host
+    nodes:
+      # shot host name, if value of salt['network.get_hostname']() will match
+      # configuration will be merged over common configration for a stanza
+      dev-db-01:
+        global:
+          config:
+            process-max: 2
+        example_stanza:
+          config:
+            recovery-option: []
+  # configuration for a dedicated repository host
+  repohost:
+    stanza:
+      # some general configuration options can be set in global section (stanza)
+      global:
+        config:
+          compress: y
+          compress-level: 3
+          compress-level-network: 3
+          process-max: 5
+          start-fast: y
+          # Do not define repo1-path in a global section, define it for each stanza
+          # repo1-path: /var/lib/pgbackrest
+          repo1-retention-full: 1
+          repo1-retention-diff: 6
+      example_stanza:
+        # Various additional parameters, separate from those used in the configuration file
+        params:
+          # Override domain parameters per stanza
+          # Append domain when working with node names
+          append_domain: true
+          # If domain defined and not empty - use it 'as is',
+          # if not defined or empty formula will try to get domain with salt['grains.get']('domain')
+          domain: ''
+          # by default create stanza offline, without connecting to database
+          # this approach is much better suited with configuration management systems
+          # when database may not be ready at the time when stanza initialized
+          # online creation must be used only if PG cluster is fully operable
+          # and appropriate 'archive_command' is defined in postgresql.conf
+          create_offline: true
+          # same as above, DB can be not ready in the time of stanza creation
+          # so it's no reason to make a check by default
+          check_after_create: false
+        # pgbackrest.conf generated based on this data,
+        config:
+          # you need a replica server to be able to set this option to 'y'
+          backup-standby: y
+          compress-level: 3
+          compress: y
+          process-max: 5
+          repo1-path: /var/lib/pgbackrest
+          start-fast: y
+          # dict with dbhosts
+          pg-host:
+            # pgN-host: pgN-path
+            # Key name will be used as a hostname, and value will be used as a path
+            # If append_domain: true domain will be added to the hostname
+            db-master: /var/lib/postgresql/17/main
+            db-slave: /var/lib/postgresql/17/main
+            db-03: /var/lib/postgresql/17/main
+        # there is 3 types of cron backup jobs for each stanza: full, diff, incr
+        # by default no cron jobs are created
+        cron:
+          full:
+            ensure: absent
+            # if 'cmd' option is defined - it will be used 'as is'
+            # but it's not required, and if 'cmd' is not defined it will be generated in a format like below
+            # cmd: pgbackrest backup --type=full --stanza=<stanza_name>
+            minute: 30
+            hour: 1
+            daymonth: '*'
+            month: '*'
+            dayweek: '7'
+          diff:
+            ensure: absent
+            # cmd: pgbackrest backup --type=diff --stanza=<stanza_name>
+            minute: 30
+            hour: 1
+            daymonth: '*'
+            month: '*'
+            dayweek: '1-6'
+          incr:
+            ensure: absent
+            # cmd: pgbackrest backup --type=incr --stanza=<stanza_name>
+            minute: 30
+            hour: 1
+            daymonth: '*'
+            month: '*'
+            dayweek: '1-6'
+
+---
+## separate pillar file with version can be used, it must be attached to any host that uses pgbackrest
+# or for simplicity it can be attached to every host, not elegant but working solution
+pgbackrest:
+  version: 2.56*
+
+---
+## almost minimal configuration
+# 3 node postgresql cluster, dedicated repository server, single stanza - 'main', same path to cluster files at every node
+# default values (from general stanza) will be used for most options, custom cron schedule on repository host
+pgbackrest:
+  dbhost:
+    stanza:
+      main:
+        db-path: /var/lib/postgresql/17/main
+        recovery-option:
+          - primary_conninfo=host=node01.example.tld port=5432 user=replicator
+          - standby_mode=on
+        repo1-host: repohost.example.tld
+        repo1-path: /var/lib/pgbackrest
+    nodes:
+      node01:
+        main:
+          # reset recovery-options on master server
+          recovery-option: []
+---
+pgbackrest:
+  repohost:
+    stanza:
+      main:
+        backup-standby: y
+        compress-level: 3
+        compress: y
+        process-max: 4
+        repo1-path: /var/lib/pgbackrest
+        start-fast: y
+        pg-host:
+          node01: /var/lib/postgresql/17/main
+          node02: /var/lib/postgresql/17/main
+          node03: /var/lib/postgresql/17/main
+        cron:
+          full:
+            minute: 30
+            hour: 5
+            dayweek: '1,4'
+          diff:
+            minute: 30
+            hour: 5
+            dayweek: '2,3,5,6,7'

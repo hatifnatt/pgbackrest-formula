@@ -1,0 +1,46 @@
+{#- Get the `tplroot` from `tpldir` #}
+{% set tplroot = tpldir.split('/')[0] -%}
+
+{#- Start imports as #}
+{% import_yaml tplroot ~ "/defaults.yaml" as defaults %}
+{% import_yaml tplroot ~ "/osfamilymap.yaml" as osfamilymap %}
+{% import_yaml tplroot ~ "/osmap.yaml" as osmap %}
+{% import_yaml tplroot ~ "/osfingermap.yaml" as osfingermap %}
+
+{% set  pgbackrest = salt['grains.filter_by'](
+          defaults,
+          default='pgbackrest',
+          merge=salt['grains.filter_by'](
+            osfamilymap,
+            grain='os_family',
+            merge=salt['grains.filter_by'](
+              osmap,
+              grain='os',
+              merge=salt['grains.filter_by'](
+                osfingermap,
+                grain='osfinger',
+                merge=salt['pillar.get']('pgbackrest', {})
+              )
+            )
+          )
+        )
+%}
+
+{% set host_type = pgbackrest.get('host_type', '') %}
+{% set host_name = salt['network.get_hostname']() %}
+{% if host_type in ('dbhost', 'repohost') %}
+  {%- do pgbackrest.update({'stanza': pgbackrest[host_type]['stanza'] }) %}
+{% endif %}
+
+{% for s_name, s_data in pgbackrest['stanza'].items() %}
+  {% if 'nodes' in pgbackrest[host_type] and host_name in pgbackrest[host_type]['nodes'] %}
+    {# If stanza is present in host specific configuration #}
+    {% if s_name in pgbackrest[host_type]['nodes'][host_name] and pgbackrest[host_type]['nodes'][host_name][s_name] %}
+      {# Overwrite common stanza configuration values with host specific values #}
+      {% do pgbackrest[host_type]['stanza'][s_name].update(salt['slsutil.merge'](
+              pgbackrest[host_type]['stanza'][s_name],
+              pgbackrest[host_type]['nodes'][host_name][s_name],
+              strategy='smart', merge_lists=false)) %}
+    {% endif %}
+  {% endif %}
+{% endfor %}

@@ -1,0 +1,16 @@
+---
+# os: Debian
+Debian-12: {}
+
+Debian-11: {}
+
+Debian-10: {}
+
+Debian-9: {}
+
+# os: CentOS
+CentOS Linux-8: {}
+
+CentOS Linux-7: {}
+
+Red Hat Enterprise Linux Server-7: {}
