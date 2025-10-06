@@ -35,9 +35,7 @@ pgbackrest:
     stanza:
       global:
         config:
-          compress: y
-          compress-level: 3
-          compress-level-network: 3
+          compress-type: zst
           process-max: 5
           start-fast: y
           repo1-host-user: postgres
@@ -49,9 +47,7 @@ pgbackrest:
     stanza:
       global:
         config:
-          compress: y
-          compress-level: 3
-          compress-level-network: 3
+          compress-type: zst
           process-max: 5
           start-fast: y
           # Do not define repo1-path in a global section, define it for each stanza
