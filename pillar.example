@@ -247,32 +247,35 @@ pgbackrest:
   dbhost:
     stanza:
       main:
-        db-path: /var/lib/postgresql/17/main
-        recovery-option:
-          - primary_conninfo=host=node01.example.tld port=5432 user=replicator
-          - standby_mode=on
-        repo1-host: repohost.example.tld
-        repo1-path: /var/lib/pgbackrest
+        config:
+          db-path: /var/lib/postgresql/17/main
+          compress-type: zst
+          recovery-option:
+            - primary_conninfo=host=node01.example.tld port=5432 user=replicator
+            - standby_mode=on
+          repo1-host: repohost.example.tld
+          repo1-path: /var/lib/pgbackrest
     nodes:
       node01:
         main:
-          # reset recovery-options on master server
-          recovery-option: []
+          config:
+            # reset recovery-options on master server
+            recovery-option: []
 ---
 pgbackrest:
   repohost:
     stanza:
       main:
-        backup-standby: y
-        compress-level: 3
-        compress: y
-        process-max: 4
-        repo1-path: /var/lib/pgbackrest
-        start-fast: y
-        pg-host:
-          node01: /var/lib/postgresql/17/main
-          node02: /var/lib/postgresql/17/main
-          node03: /var/lib/postgresql/17/main
+        config:
+          backup-standby: y
+          compress-type: zst
+          process-max: 4
+          repo1-path: /var/lib/pgbackrest
+          start-fast: y
+          pg-host:
+            node01: /var/lib/postgresql/17/main
+            node02: /var/lib/postgresql/17/main
+            node03: /var/lib/postgresql/17/main
         cron:
           full:
             minute: 30
